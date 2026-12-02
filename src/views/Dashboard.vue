@@ -276,7 +276,7 @@ export default {
 
   data() {
     return {
-      activeFilter: "",
+      activeFilter: "Open",
     };
   },
 
