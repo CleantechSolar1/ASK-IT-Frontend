@@ -270,8 +270,18 @@ export default {
           password: this.password,
         });
 
-        const role = this.$store.getters["auth/currentUser"]?.role;
-        this.$router.push(role === "Admin" ? "/dashboard" : "/my-tickets");
+        const redirect = sessionStorage.getItem("postLoginRedirect");
+        if (redirect) {
+          sessionStorage.removeItem("postLoginRedirect");
+          this.$router.push(redirect);
+        } else {
+          const role = this.$store.getters["auth/currentUser"]?.role;
+          this.$router.push(
+            role && String(role).toLowerCase() === "admin"
+              ? "/dashboard"
+              : "/my-tickets",
+          );
+        }
       } catch (error) {
         this.errorMessage =
           error?.response?.data?.message || "Login failed. Please try again.";

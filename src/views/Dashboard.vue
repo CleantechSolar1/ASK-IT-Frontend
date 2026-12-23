@@ -1,6 +1,6 @@
 <template>
   <div class="max-w-7xl mx-auto space-y-8">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
       <div>
         <h1 class="text-3xl font-bold tracking-tight text-slate-800">
           Dashboard Overview
@@ -9,6 +9,8 @@
           Here's what's happening with your tickets today.
         </p>
       </div>
+
+      <ApprovalWidget />
     </div>
 
     <!-- Stats grid -->
@@ -266,12 +268,14 @@
 <script>
 import { mapActions, mapGetters } from "vuex";
 import AdminTickets from "./dashboard/AdminTickets.vue";
+import ApprovalWidget from "@/components/common/ApprovalWidget.vue";
 
 export default {
   name: "DashboardView",
 
   components: {
     AdminTickets,
+    ApprovalWidget,
   },
 
   data() {

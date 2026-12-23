@@ -41,6 +41,24 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: "/approvals",
+    name: "ApprovalsList",
+    component: () => import("@/views/dashboard/ApprovalsList.vue"),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: "/approval/id/:id",
+    name: "ApprovalActionById",
+    component: () => import("@/views/ApprovalAction.vue"),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: "/approval/:token",
+    name: "ApprovalAction",
+    component: () => import("@/views/ApprovalAction.vue"),
+    meta: { requiresAuth: true },
+  },
+  {
     path: "/dashboard",
     name: "Dashboard",
     component: Dashboard,
@@ -88,11 +106,19 @@ router.beforeEach(async (to, from, next) => {
   const isAdmin = user?.role && String(user.role).toLowerCase() === "admin";
 
   if (to.path === "/login" && isAuthenticated) {
+    const redirect = sessionStorage.getItem("postLoginRedirect");
+    if (redirect) {
+      sessionStorage.removeItem("postLoginRedirect");
+      return next(redirect);
+    }
     return next(isAdmin ? "/dashboard" : "/my-tickets");
   }
 
   if (to.matched.some((route) => route.meta.requiresAuth)) {
     if (!isAuthenticated) {
+      if (to.fullPath && to.fullPath !== "/login") {
+        sessionStorage.setItem("postLoginRedirect", to.fullPath);
+      }
       return next("/login");
     }
   }

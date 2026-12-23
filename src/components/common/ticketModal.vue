@@ -336,6 +336,118 @@
             </div>
           </div>
 
+          <!-- Approval Section -->
+          <div class="pt-1 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div class="flex items-center gap-2.5">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  Approval
+                </p>
+                <span
+                  class="inline-flex px-2.5 py-0.5 text-xs font-bold rounded-full border"
+                  :class="approvalStatusClass(effectiveApprovalStatus)"
+                >
+                  {{ effectiveApprovalStatus }}
+                </span>
+              </div>
+
+              <button
+                v-if="canRequestApproval"
+                type="button"
+                @click="showRequestApprovalModal = true"
+                class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-xl font-semibold text-xs transition-all shadow-sm active:scale-95"
+              >
+                {{ effectiveApprovalStatus === "Rejected" ? "Request Approval Again" : "Request Approval" }}
+              </button>
+            </div>
+
+            <div v-if="loadingApprovals" class="text-xs text-slate-500 py-2">
+              Loading approval details...
+            </div>
+
+            <div v-else-if="latestApproval" class="bg-slate-50 border border-slate-100 rounded-xl p-4 space-y-2 text-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                <div>
+                  <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                    {{
+                      latestApproval.status === "Approved"
+                        ? "Approved By"
+                        : latestApproval.status === "Rejected"
+                          ? "Rejected By"
+                          : "Approver"
+                    }}
+                  </span>
+                  <span class="font-semibold text-slate-800">
+                    {{ latestApproval.approver?.name }}
+                  </span>
+                  <span class="text-xs text-slate-500 ml-1">
+                    ({{ latestApproval.approver?.email }})
+                  </span>
+                </div>
+                <div class="sm:text-right text-xs text-slate-500">
+                  <div>Requested: {{ formatDateTime(latestApproval.requestedAt) }}</div>
+                  <div v-if="latestApproval.respondedAt">
+                    Responded: {{ formatDateTime(latestApproval.respondedAt) }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="text-xs text-slate-600">
+                Requested By: <span class="font-medium text-slate-700">{{ latestApproval.requestedBy?.name }}</span>
+              </div>
+
+              <div
+                v-if="latestApproval.status === 'Pending' && canComment"
+                class="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 font-medium"
+              >
+                Approval already requested from {{ latestApproval.approver?.name }}. Status: Pending
+              </div>
+
+              <div
+                v-if="latestApproval.responseComment"
+                class="mt-2 rounded-lg bg-white border border-slate-200 px-3 py-2 text-xs text-slate-700"
+              >
+                <span class="font-semibold">
+                  {{ latestApproval.status === "Rejected" ? "Reason:" : "Comment:" }}
+                </span>
+                {{ latestApproval.responseComment }}
+              </div>
+
+              <!-- Approval History -->
+              <div v-if="approvals.length > 1" class="pt-3 mt-3 border-t border-slate-200/70">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                  Approval History ({{ approvals.length }})
+                </p>
+                <div class="space-y-2">
+                  <div
+                    v-for="item in approvals"
+                    :key="item._id"
+                    class="rounded-lg bg-white border border-slate-100 p-2.5 text-xs flex flex-col gap-1"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold text-slate-700">
+                        {{ item.approver?.name }} — {{ item.status }}
+                      </span>
+                      <span class="text-slate-400">
+                        {{ formatDateTime(item.respondedAt || item.requestedAt) }}
+                      </span>
+                    </div>
+                    <p v-if="item.responseComment" class="text-slate-600">
+                      {{ item.responseComment }}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3.5 text-xs text-slate-500"
+            >
+              No approval requested for this ticket.
+            </div>
+          </div>
+
           <!-- Admin Activity -->
           <div v-if="canComment" class="pt-1 border-t border-slate-100">
             <div class="flex items-center justify-between gap-3 mb-3">
@@ -459,6 +571,14 @@
       </div>
     </div>
 
+    <!-- Request Approval Modal -->
+    <RequestApprovalModal
+      :show="showRequestApprovalModal"
+      :ticket="ticket"
+      @close="showRequestApprovalModal = false"
+      @sent="handleApprovalSent"
+    />
+
     <!-- Image Preview Overlay -->
     <div
       v-if="showPreviewOverlay"
@@ -497,8 +617,13 @@
 
 <script>
 import { getAttachmentApi } from "@/api/modules/ticket";
+import { getTicketApprovalsApi } from "@/api/modules/approval";
+import RequestApprovalModal from "@/components/common/RequestApprovalModal.vue";
 
 export default {
+  components: {
+    RequestApprovalModal,
+  },
   props: {
     show: Boolean,
     ticket: Object,
@@ -518,9 +643,29 @@ export default {
       previewUrl: null,
       showPreviewOverlay: false,
       commentDraft: "",
+      approvals: [],
+      ticketApprovalStatus: "",
+      loadingApprovals: false,
+      showRequestApprovalModal: false,
     };
   },
   computed: {
+    effectiveApprovalStatus() {
+      return (
+        this.ticketApprovalStatus ||
+        this.ticket?.approvalStatus ||
+        "Not Required"
+      );
+    },
+    latestApproval() {
+      return this.approvals[0] || null;
+    },
+    canRequestApproval() {
+      return (
+        this.canComment &&
+        this.effectiveApprovalStatus !== "Pending"
+      );
+    },
     commentCount() {
       return this.ticket?.comments?.length || 0;
     },
@@ -535,8 +680,13 @@ export default {
   },
   watch: {
     show(newVal) {
-      if (newVal && this.ticket && this.ticket.attachments) {
-        this.loadAttachments();
+      if (newVal && this.ticket) {
+        if (this.ticket.attachments) {
+          this.loadAttachments();
+        }
+        if (this.ticket._id) {
+          this.loadTicketApprovals();
+        }
       } else {
         // Cleanup object URLs when modal closes
         Object.values(this.attachmentUrls).forEach((url) =>
@@ -544,6 +694,9 @@ export default {
         );
         this.attachmentUrls = {};
         this.commentDraft = "";
+        this.approvals = [];
+        this.ticketApprovalStatus = "";
+        this.showRequestApprovalModal = false;
       }
     },
   },
@@ -604,10 +757,45 @@ export default {
         timeStyle: "short",
       });
     },
+    async loadTicketApprovals() {
+      if (!this.ticket?._id) return;
+      this.loadingApprovals = true;
+      try {
+        const res = await getTicketApprovalsApi(this.ticket._id);
+        const data = res.data?.data || {};
+        this.approvals = data.approvals || [];
+        this.ticketApprovalStatus = data.approvalStatus || "Not Required";
+      } catch (error) {
+        console.error("Failed to load ticket approvals:", error);
+      } finally {
+        this.loadingApprovals = false;
+      }
+    },
+    handleApprovalSent(payload) {
+      this.showRequestApprovalModal = false;
+      if (payload?.approval) {
+        this.approvals = [payload.approval, ...this.approvals];
+        this.ticketApprovalStatus = "Pending";
+      } else {
+        this.loadTicketApprovals();
+      }
+    },
+    approvalStatusClass(status) {
+      if (status === "Approved")
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      if (status === "Rejected")
+        return "bg-red-50 text-red-700 border-red-200";
+      if (status === "Pending")
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      return "bg-slate-50 text-slate-600 border-slate-200";
+    },
     actionTitle(log) {
       if (log.action === "status_updated") return "Status changed";
       if (log.action === "delegated") return "Ticket delegated";
       if (log.action === "commented") return "Comment added";
+      if (log.action === "approval_requested") return "Approval requested";
+      if (log.action === "approval_approved") return "Approval approved";
+      if (log.action === "approval_rejected") return "Approval rejected";
       return "Ticket updated";
     },
     actionDescription(log) {
@@ -625,6 +813,18 @@ export default {
 
       if (log.action === "commented") {
         return `${actor} added a comment.`;
+      }
+
+      if (log.action === "approval_requested") {
+        return `${actor} requested approval from ${log.approvalApproverName || log.approvalApproverEmail || "Approver"}.`;
+      }
+
+      if (log.action === "approval_approved") {
+        return `${actor} approved the request.${log.approvalComment ? ` Comment: ${log.approvalComment}` : ""}`;
+      }
+
+      if (log.action === "approval_rejected") {
+        return `${actor} rejected the request.${log.approvalComment ? ` Reason: ${log.approvalComment}` : ""}`;
       }
 
       return `${actor} updated this ticket.`;

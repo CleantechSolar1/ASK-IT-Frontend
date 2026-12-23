@@ -121,6 +121,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Bot,
+  ShieldCheck,
 } from "lucide-vue-next";
 import { mapGetters, mapActions } from "vuex";
 
@@ -180,6 +181,11 @@ export default {
         icon: PlusCircle,
       });
       items.push({ name: "My Tickets", path: "/my-tickets", icon: Ticket });
+      items.push({
+        name: "Approvals",
+        path: "/approvals",
+        icon: ShieldCheck,
+      });
       items.push({
         name: "Policy Assistant",
         path: "/policy-assistant",

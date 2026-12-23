@@ -98,8 +98,14 @@ export default {
           // because the httpOnly cookie is blocked cross-site).
           this.$store.commit("auth/SET_USER", userData);
 
-          const role = userData?.role?.toLowerCase();
-          this.$router.push(role === "admin" ? "/dashboard" : "/my-tickets");
+          const redirect = sessionStorage.getItem("postLoginRedirect");
+          if (redirect) {
+            sessionStorage.removeItem("postLoginRedirect");
+            this.$router.push(redirect);
+          } else {
+            const role = userData?.role?.toLowerCase();
+            this.$router.push(role === "admin" ? "/dashboard" : "/my-tickets");
+          }
         } catch (e) {
           console.error("Failed to parse user data from callback:", e);
           this.$router.push("/login?error=invalid_user_data");
